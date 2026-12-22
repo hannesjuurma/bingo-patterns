@@ -1062,7 +1062,7 @@ function celebrate(root, p, from) {
     wordAt = magic ? 1000 : 480 + step * p.mask.length,
     order = [...p.mask].sort((a, b) => a - b);
   layer.innerHTML = `<button class="party" data-act="skip" aria-label="${esc(nameOf(p))}. ${L.wonBig} ${L.skip}" style="--colour:${p.colour};--word:${wordAt.toFixed(0)}ms">
-    ${confetti(100, ["#FFFFFF", "#222222", "#FFFFFF", "#3274A8"], wordAt + 60)}
+    ${confetti(100, ["#FFFFFF", "#222222", "#FFFFFF", "#0076ad"], wordAt + 60)}
     <span class="inner"><span class="name">${esc(nameOf(p))}</span>
     <span class="grid">${SQUARES.map((i) => `<i style="${spot(i)}">${!magic && p.mask.includes(i) ? `<u style="--when:${(420 + order.indexOf(i) * step).toFixed(0)}ms"></u>` : ""}</i>`).join("")}${magic ? "<b>!</b>" : ""}</span>
     <span class="word">${L.wonBig}</span></span></button>`;
