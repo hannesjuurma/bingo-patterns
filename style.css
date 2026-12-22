@@ -69,18 +69,19 @@ button:disabled { cursor: default; }
 .head h1 { font-size: var(--head); }
 .head span { font-size: calc(var(--head) * 0.58); font-weight: 500; color: var(--muted); }
 
-.tickets { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 10px; }
+.tickets { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); grid-template-rows: var(--rows); gap: 10px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #5A5A5A transparent; }
 .ticket { min-width: 0; min-height: 0; overflow: hidden; border-radius: 6px; padding: var(--pad); background: var(--colour); color: var(--ink); text-align: left; display: flex; flex-direction: column; gap: 8px; }
-.ticket .name { flex: none; width: 100%; font-size: var(--name); line-height: 1.05; font-weight: 700; overflow-wrap: anywhere; }
+.ticket .top { flex: none; width: 100%; min-height: var(--top); }
+.ticket .name { display: block; font-size: var(--name); line-height: 1.05; font-weight: 700; overflow-wrap: anywhere; }
 .ticket .note { display: block; font-size: var(--note); line-height: 1.15; font-weight: 500; }
-.ticket .body { flex: 1; min-height: 0; width: 100%; container-type: size; display: flex; gap: 12px; }
-.ticket.solo .body { flex-direction: column; }
+.ticket .body { width: 100%; display: flex; gap: 12px; }
+.ticket.under .body { flex-direction: column; gap: 10px; }
 .grid { flex: none; width: var(--size); height: var(--size); display: grid; grid-template: repeat(5, minmax(0, 1fr)) / repeat(5, minmax(0, 1fr)); gap: var(--gap); }
 .grid i { border-radius: 3px; background: var(--square); grid-area: var(--at); }
 .grid b { grid-area: 2 / 2 / 5 / 5; min-width: 0; min-height: 0; border: calc(var(--gap) + 1px) solid var(--ink); border-radius: 50%; background: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: calc(var(--size) * 0.38); line-height: 1; }
 .side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .dabs { display: grid; grid-template-columns: repeat(var(--dabcols), var(--dab)); justify-content: end; gap: var(--dabgap); }
-.wide .dabs { display: flex; flex-wrap: wrap; justify-content: start; }
+.wide .dabs, .under .dabs { display: flex; flex-wrap: wrap; justify-content: start; }
 .dab { flex: none; width: var(--dab); height: var(--dab); border-radius: 50%; border: 3px solid var(--ink); display: flex; align-items: center; justify-content: center; }
 .dab.small { border-width: 2px; }
 .dab.on { background: var(--ink); }

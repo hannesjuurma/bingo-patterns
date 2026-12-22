@@ -254,8 +254,10 @@ const ACTIONS = {
 };
 
 /* ===== 5. Layout =====
-   Works out sizes from the window: tries every number of columns and keeps
-   the one that gives the biggest, most readable pattern grids. */
+   Works out sizes from the window: tries every number of columns, with the win
+   circles beside or under the boards, and keeps the version with the biggest,
+   most readable boards. Every board on the screen gets the same size, tickets
+   are only as tall as they need to be, and boards in a row start level. */
 
 const clamp = (low, x, high) => Math.max(low, Math.min(high, x));
 const pen = document.createElement('canvas').getContext('2d');
@@ -276,29 +278,46 @@ function countLines(text, size, room) {
 }
 
 function layout(list, W, H, below, headline, subline) {
-  const N = list.length;
+  const N = list.length, GAP = 10, TEXT = 130;             // TEXT: room for "1 win left" beside a board
   const headRoom = (W - 44) / (textWidth(headline, 1) + textWidth(subline, 0.58));
   const head = Math.floor(clamp(18, Math.min(W * 0.079, H * 0.052, headRoom), 64));
   const w = W - 32, h = H - 30 - head * 1.1 - 12 - (below === 'strip' ? 56 : below === 'button' ? 80 : 0);
+  const most = Math.max(...list.map(p => p.wins)), dabCols = most > 3 ? 2 : 1;
+  const boardIn = (room, circles) => { const b = room / (1 + 0.18 * circles); return b * 0.18 < 12 ? room - 12 * circles : b; };   // leaves room for the circles
   let best = null;
-  for (let columns = 1; columns <= Math.min(N, 8); columns++) {
-    const rows = Math.ceil(N / columns), rest = N % columns;
-    const th = (h - 10 * (rows - 1)) / rows, tw0 = (w - 10 * (columns - 1)) / columns;
-    const pad = Math.round(clamp(8, Math.min(tw0, th) * 0.06, 16));
-    const name = Math.round(clamp(15, Math.min(tw0 * 0.12, th * 0.135), 44)), note = Math.round(clamp(14, name * 0.78, 26));
-    const tiles = list.map((p, i) => {
-      const inner = (rest && i >= N - rest ? (w - 10 * (rest - 1)) / rest : tw0) - 2 * pad;
-      const free = th - 2 * pad - 8 - countLines(nameOf(p), name, inner) * name * 1.05, wide = N === 1 || inner > free + 130;
-      return { inner, wide, body: free - (p.any && !wide ? note * 1.15 : 0) };
-    });
+  for (let columns = 1; columns <= Math.min(N, 8); columns++) for (const under of [false, true]) {
+    const count = Math.ceil(N / columns), rest = N % columns, space = h - GAP * (count - 1) - 3;
+    const th = space / count, tw = (w - GAP * (columns - 1)) / columns;
+    const pad = Math.round(clamp(8, Math.min(tw, th) * 0.06, 16));
+    const name = Math.round(clamp(15, Math.min(tw * 0.12, th * 0.135), 44)), note = Math.round(clamp(14, name * 0.78, 26));
     const dabGap = th < 150 ? 4 : 6;
-    const dab = Math.floor(clamp(12, Math.min(...tiles.map((x, i) => {
-      const k = x.wide ? 1 : Math.ceil(list[i].wins / (list[i].wins > 3 ? 2 : 1));
-      return (x.body - (k - 1) * dabGap) / k;
-    }), Math.min(tw0, th) * 0.15), 52));
-    const grids = tiles.map(x => Math.min(x.body, x.inner - 12 - (x.wide ? 100 : dab)));
-    const smallest = Math.min(...grids), score = grids.reduce((a, b) => a + b, 0) / N * 0.2 + smallest * 2 + name * 4;
-    if (!best || score > best.score) best = { score, columns, rest, tiles, pad, name, note, dab, dabGap, head, gap: Math.round(clamp(2, smallest * 0.026, 7)) };
+    const rows = Array.from({ length: count }, (_, r) => {
+      const items = list.slice(r * columns, (r + 1) * columns), part = items.length < columns;
+      const inner = (part ? (w - GAP * (items.length - 1)) / items.length : tw) - 2 * pad;
+      const lines = p => countLines(nameOf(p), name, inner) * name * 1.05;
+      return { items, part, inner, bare: Math.ceil(Math.max(...items.map(lines))), full: Math.ceil(Math.max(...items.map(p => lines(p) + (p.any ? countLines(words().anywhere, note, inner) * note * 1.15 : 0)))), place: under ? 'under' : 'side' };
+    });
+    // The board is as big as the narrowest ticket and the total height allow; circles are 18% of it.
+    let board = 0;
+    for (let pass = 0; pass < 2; pass++) {
+      const tall = rows.filter(r => r.place === 'under').length;
+      const fixed = rows.reduce((sum, r) => sum + 2 * pad + 8 + (r.place === 'wide' ? r.bare : r.full) + (r.place === 'under' ? GAP : 0), 0);
+      const byWidth = Math.min(...rows.map(r => r.place === 'under' ? r.inner : r.place === 'wide' ? r.inner - 12 - TEXT : boardIn(r.inner - 12 - (dabCols - 1) * dabGap, dabCols)));
+      board = Math.floor(clamp(30, Math.min(byWidth, boardIn((space - fixed) / count, tall / count)), 900));
+      rows.forEach(r => { if ((!under || r.part) && r.inner > board + 12 + TEXT) r.place = 'wide'; });
+    }
+    const narrow = Math.min(...rows.map(r => r.inner)), fits = under ? (narrow - (most - 1) * dabGap) / most : board;
+    const dab = Math.floor(clamp(10, Math.min(Math.max(12, board * 0.18), fits), 52));
+    rows.forEach(r => {
+      r.top = r.place === 'wide' ? r.bare : r.full;
+      const perLine = r.place === 'under' ? Math.max(1, Math.floor((r.inner + dabGap) / (dab + dabGap))) : r.place === 'wide' ? MAX_WINS : dabCols;
+      const lines = Math.ceil(Math.max(...r.items.map(p => p.wins)) / perLine), circles = lines * dab + (lines - 1) * dabGap;
+      const beside = r.place === 'wide' ? circles + (GAP + note * 1.15) * (r.items.some(p => p.any) ? 2 : 1) : circles;
+      r.height = Math.ceil(2 * pad + 8 + r.top + (r.place === 'under' ? board + GAP + circles : Math.max(board, beside)));
+    });
+    const total = rows.reduce((sum, r) => sum + r.height, GAP * (count - 1));
+    const score = board * 2.2 + name * 4 - Math.max(0, total - h) * 2;                // too tall to fit: only if nothing else does
+    if (!best || score > best.score) best = { score, columns, rest, rows, pad, name, note, dab, dabGap, dabCols, head, board, gap: Math.round(clamp(2, board * 0.026, 9)) };
   }
   return best;
 }
@@ -339,24 +358,22 @@ function playView(W, H, effect) {
   const L = words(), open = state.patterns.filter(isOpen), won = state.patterns.filter(p => !isOpen(p)), over = !open.length;
   const list = over ? state.patterns : open, headline = L.open(open.length);
   const subline = over ? '' : L.left(open.reduce((sum, p) => sum + p.wins - p.won, 0));
-  const fit = layout(list, W, H, over ? 'button' : won.length ? 'strip' : '', headline, subline), solo = list.length === 1;
+  const fit = layout(list, W, H, over ? 'button' : won.length ? 'strip' : '', headline, subline);
   const tickets = list.map((p, i) => {
-    const { wide } = fit.tiles[i], dabCols = p.wins > 3 ? 2 : 1, hit = effect && effect.hit === p.id, name = esc(nameOf(p));
-    const side = wide ? 12 : 12 + dabCols * fit.dab + (dabCols - 1) * fit.dabGap;
-    const size = solo ? `min(100cqw, calc(100cqh - ${fit.dab + 60}px))` : `min(100cqh, calc(100cqw - ${side}px))`;
+    const row = fit.rows[Math.floor(i / fit.columns)], wide = row.place === 'wide', hit = effect && effect.hit === p.id, name = esc(nameOf(p));
     const span = fit.rest ? (i >= list.length - fit.rest ? fit.columns : fit.rest) : 1;
     const note = p.any ? `<span class="note">${L.anywhere}</span>` : '', left = isOpen(p) ? L.left(p.wins - p.won) : L.wonBig;
     const pop = effect && effect.finale ? ' pop' : '';
-    return `<button class="ticket${wide ? ' wide' : ''}${solo ? ' solo' : ''}${hit ? ' hit' : ''}${pop}" data-act="win" data-id="${p.id}" data-focus="win${p.id}"
-      aria-label="${name}, ${left}. ${isOpen(p) ? L.mark : L.reopen}" style="--colour:${p.colour};--when:${100 + i * 90}ms;--dabcols:${dabCols};grid-column:span ${span}">
-      <span class="name">${name}${wide ? '' : note}</span>
-      <span class="body"><span class="grid" style="--size:${size}">${SQUARES.map(k => `<i style="${spot(k)}"${p.kind === 'shape' && p.mask.includes(k) ? ' class="on"' : ''}></i>`).join('')}${p.kind === 'magic' ? '<b>?</b>' : ''}</span>
+    return `<button class="ticket${row.place === 'side' ? '' : ` ${row.place}`}${hit ? ' hit' : ''}${pop}" data-act="win" data-id="${p.id}" data-focus="win${p.id}"
+      aria-label="${name}, ${left}. ${isOpen(p) ? L.mark : L.reopen}" style="--colour:${p.colour};--when:${100 + i * 90}ms;--dabcols:${p.wins > 3 ? fit.dabCols : 1};--top:${row.top}px;grid-column:span ${span}">
+      <span class="top"><span class="name">${name}</span>${wide ? '' : note}</span>
+      <span class="body"><span class="grid">${SQUARES.map(k => `<i style="${spot(k)}"${p.kind === 'shape' && p.mask.includes(k) ? ' class="on"' : ''}></i>`).join('')}${p.kind === 'magic' ? '<b>?</b>' : ''}</span>
       <span class="side">${dabs(p, hit, fit.dab < 20)}${wide ? `<span class="note">${left}</span>${note}` : ''}</span></span>
     </button>`;
   }).join('');
   const cell = clamp(3, Math.floor(((W - 116) / Math.max(1, won.length) - 14) / 5), 6);
   const below = over ? `<button class="big" data-act="next">${L.next}</button>` : won.length ? `<div class="won"><h2>${L.won}</h2>${won.map(p => `<button data-act="reopen" data-id="${p.id}" aria-label="${esc(nameOf(p))}. ${L.reopen}" title="${esc(nameOf(p))}">${mini(p, cell, true)}</button>`).join('')}</div>` : '';
-  return `<div class="play on-colour" style="--head:${fit.head}px;--cols:${fit.columns * (fit.rest || 1)};--pad:${fit.pad}px;--name:${fit.name}px;--note:${fit.note}px;--dab:${fit.dab}px;--dabgap:${fit.dabGap}px;--gap:${fit.gap}px">
+  return `<div class="play on-colour" style="--head:${fit.head}px;--cols:${fit.columns * (fit.rest || 1)};--pad:${fit.pad}px;--name:${fit.name}px;--note:${fit.note}px;--dab:${fit.dab}px;--dabgap:${fit.dabGap}px;--gap:${fit.gap}px;--size:${fit.board}px;--rows:${fit.rows.map(r => `${r.height}px`).join(' ')}">
     <div class="head" aria-live="polite"><h1>${headline}</h1><span>${subline}</span></div>
     <div class="tickets">${tickets}</div>${below}</div>`;
 }
