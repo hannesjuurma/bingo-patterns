@@ -553,8 +553,8 @@ function startDrag(root, grip, event) {
   const item = grip.closest('.item'), items = [...root.querySelectorAll('.item')], list = root.querySelector('.scroll');
   const boxes = items.map(el => ({ top: el.offsetTop, height: el.offsetHeight }));
   drag = { root, grip, item, items, list, boxes, from: items.indexOf(item), to: items.indexOf(item), y: event.clientY, startY: event.clientY, startScroll: list.scrollTop };
-  event.preventDefault();
-  grip.focus({ preventScroll: true });
+  event.preventDefault();                                  // also keeps the focus outline away while dragging
+  root.ownerDocument.activeElement.blur();
   grip.setPointerCapture(event.pointerId);
   grip.onpointermove = move => { drag.y = move.clientY; moveDrag(); };
   grip.onpointerup = () => stopDrag(true);
@@ -593,10 +593,18 @@ function stopDrag(keep) {
   item.classList.remove('dragging');
   root.classList.remove('sorting');
   items.forEach(el => { el.style.transform = ''; });
-  if (keep) reorder(from, to);
+  if (keep && from === to) {                               // a plain click selects the handle for the arrow keys, without the outline
+    grip.dataset.quiet = '1';
+    grip.focus({ preventScroll: true });
+    grip.onblur = () => { delete grip.dataset.quiet; };
+  } else if (keep) reorder(from, to);
 }
 
 function onKey(event) {
+  if (event.key === 'Escape' && event.target.ownerDocument === document && !event.isComposing) {
+    if (state.screen === 'edit') { painting = null; ACTIONS.cancel(); return; }      // same as the Cancel button
+    if (state.screen === 'library') { ACTIONS.toSetup(); return; }                   // same as the Done button
+  }
   if (event.key === 'Escape' && drag) { stopDrag(false); return; }
   const grip = event.target.closest('.grip');
   if (grip && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {

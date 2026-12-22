@@ -119,6 +119,7 @@ button:disabled { cursor: default; }
 .item { flex: none; min-height: 62px; border-radius: 6px; background: var(--colour); color: var(--ink); display: flex; align-items: center; }
 .grip { flex: none; align-self: stretch; width: 30px; display: flex; align-items: center; justify-content: center; opacity: 0.6; cursor: grab; touch-action: none; }
 .grip:hover, .grip:focus-visible, .dragging .grip { opacity: 1; }
+.on-colour .grip[data-quiet]:focus-visible { outline: none; box-shadow: none; }
 .dragging { position: relative; z-index: 1; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55); }
 .dragging .grip { cursor: grabbing; }
 .sorting { user-select: none; -webkit-user-select: none; }

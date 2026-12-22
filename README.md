@@ -46,7 +46,7 @@ It speaks Estonian and English, and the switch is in the top left corner. If you
 | ---------- | ----------------------------------------------------------- |
 | `1` to `9` | Marks a win on that open pattern, counted from the top left |
 | `Z`        | Undo                                                        |
-| `Esc`      | Skips the celebration                                       |
+| `Esc`      | Skips the celebration, or closes the screen in setup        |
 
 On the patterns screen, drag the handle on the left of a row to change the order, or select the handle and press the up and down arrows.
 
