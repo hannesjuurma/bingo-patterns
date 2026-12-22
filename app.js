@@ -486,7 +486,7 @@ function celebrate(root, p, from) {
   let motion;
   if (calm()) motion = party.animate([{ opacity: 1 }, { opacity: 1 }], 2200);
   else if (last) motion = party.animate([{ clipPath: from || middle, easing: 'cubic-bezier(.2,.8,.2,1)' }, { clipPath: full, offset: 0.1 }, { clipPath: full }], { duration: PARTY_TIME - 300, fill: 'both' });
-  else motion = party.animate([{ clipPath: from || middle, easing: 'cubic-bezier(.2,.8,.2,1)' }, { clipPath: full, offset: 0.1 }, { clipPath: full, offset: 0.9, easing: 'cubic-bezier(.6,0,.8,.4)' }, { clipPath: home || middle, opacity: home ? 1 : 0 }], { duration: PARTY_TIME, fill: 'both' });
+  else motion = party.animate([{ clipPath: from || middle, opacity: 1, easing: 'cubic-bezier(.2,.8,.2,1)' }, { clipPath: full, opacity: 1, offset: 0.1 }, { clipPath: full, opacity: 1, offset: 0.9, easing: 'cubic-bezier(.6,0,.8,.4)' }, { clipPath: home || middle, opacity: home ? 1 : 0 }], { duration: PARTY_TIME, fill: 'both' });
   motion.onfinish = () => endCelebration(root, last);
   party.onclick = event => { event.stopPropagation(); motion.onfinish = null; endCelebration(root, last); };
 }
