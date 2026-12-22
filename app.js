@@ -1313,6 +1313,10 @@ function stopDrag(keep) {
 }
 
 function onKey(event) {
+  if (event.key === "Escape" && drag) {
+    stopDrag(false);
+    return;
+  }
   if (
     event.key === "Escape" &&
     event.target.ownerDocument === document &&
@@ -1327,10 +1331,10 @@ function onKey(event) {
       ACTIONS.toSetup();
       return;
     } // same as the Done button
-  }
-  if (event.key === "Escape" && drag) {
-    stopDrag(false);
-    return;
+    if (state.screen === "setup" && state.started && state.patterns.length) {
+      ACTIONS.play();
+      return;
+    } // same as the Back to game button
   }
   const grip = event.target.closest(".grip");
   if (grip && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
