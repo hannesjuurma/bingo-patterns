@@ -2,7 +2,7 @@
 
 A little helper for bingo nights. It shows which winning patterns are still up for grabs, so nobody has to ask "wait, are the corners still in?" for the fifth time.
 
-I often host bingo games for my friends and we like to get creative with the patterns: corners, both diagonals, a heart, a magic number everyone picks for themselves. Keeping track of six of them at once got a bit out of hand, so now this does it for us.
+Bingo is more fun with creative patterns: corners, both diagonals, a heart, a magic number every player picks for themselves. Keeping track of six of them at once gets out of hand quickly, so this does it for you.
 
 Demo: https://hannesjuurma.github.io/bingo-patterns/
 
@@ -38,7 +38,7 @@ Demo: https://hannesjuurma.github.io/bingo-patterns/
 3. Keep this open on the other 1/3 and put it all on the TV.
 4. Somebody shouts "Bingo!", tap the pattern and enjoy the confetti.
 
-It speaks Estonian and English, and the switch is in the top left corner. If you tap the wrong pattern, there's an undo button.
+It supports both Estonian and English and the switch is in the top left corner. If you tap the wrong pattern, there's an undo button.
 
 ## Shortcuts during a game
 
@@ -46,9 +46,9 @@ It speaks Estonian and English, and the switch is in the top left corner. If you
 | ---------- | ----------------------------------------------------------- |
 | `1` to `9` | Marks a win on that open pattern, counted from the top left |
 | `Z`        | Undo                                                        |
-| `Esc`      | Skips the celebration, or closes the screen in setup        |
+| `Esc`      | Skips the celebration or closes the screen in setup         |
 
-On the patterns screen, drag the handle on the left of a row to change the order, or select the handle and press the up and down arrows.
+On the patterns screen, drag the handle on the left of a row to change the order or select the handle and press the up and down arrows.
 
 The floating window needs Chrome, Edge or Firefox on a computer. In other browsers its button is hidden.
 
