@@ -40,6 +40,16 @@ Demo: https://hannesjuurma.github.io/bingo-patterns/
 
 It supports both Estonian and English and the switch is in the top left corner. If you tap the wrong pattern, there's an undo button.
 
+## Picking patterns by the number of gifts
+
+Not sure which patterns to play? Before the game, press **Pick patterns by gifts** on the patterns screen and say how many gifts you have. It picks a mix where the wins are spread over the whole game, so the prizes don't all go at the end.
+
+- **Shuffle** gives you another mix.
+- The pin keeps a pattern in the mix when you shuffle. Full card is pinned at the start.
+- **Use these** puts the mix on the patterns screen, where you can still change everything.
+
+Somebody brought another gift? **One more gift** adds a win where the wait would be the longest. It works in the middle of a game too.
+
 ## Shortcuts during a game
 
 | Key        | What it does                                                |

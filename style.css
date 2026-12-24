@@ -55,6 +55,7 @@
   --blue: #0076ad;
   --page: #222222;
   --panel: #181818;
+  --button: #404040; /* the smaller grey buttons */
   --muted: #c8c8c8;
   --line: #6e6e6e;
   --ink: #222222; /* text and dots on the coloured tickets */
@@ -422,7 +423,7 @@ button:disabled {
   min-height: 62px;
   padding: 0 16px;
   border-radius: 10px;
-  background: var(--panel);
+  background: var(--button);
   font-size: 20px;
 }
 
@@ -652,6 +653,104 @@ button:disabled {
   border-radius: 6px;
   font-size: 22px;
   font-weight: 500;
+}
+
+/* ---------- by gifts ---------- */
+.title small {
+  display: block;
+  font-size: 15px;
+}
+.pair {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.pair .dashed {
+  padding: 4px 8px;
+  font-size: 20px;
+}
+.wide-button {
+  width: 100%;
+  font-size: 20px;
+}
+.wide-button,
+.foot .second {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.second:disabled,
+.step:disabled {
+  opacity: 0.4;
+}
+.when {
+  flex: none;
+  padding: 6px 13px 4px;
+  border-radius: 6px;
+  background: var(--panel);
+}
+.dots {
+  position: relative;
+  height: 28px;
+  margin-bottom: 6px;
+  border-bottom: 2px solid var(--line);
+}
+.dots i {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  bottom: 0;
+  margin: 0 0 4px -10px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--panel); /* keeps overlapping dots apart */
+}
+.parts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  color: var(--muted);
+  font-size: 16px;
+}
+.parts span:nth-child(2) {
+  text-align: center;
+}
+.parts span:nth-child(3) {
+  text-align: right;
+}
+.times {
+  flex: none;
+  padding: 0 8px;
+  font-size: 22px;
+  font-weight: 700;
+}
+.pin {
+  flex: none;
+  width: 46px;
+  height: 46px;
+  margin-right: 8px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.pin[aria-pressed="true"] {
+  background: var(--ink);
+  color: #ffffff;
+}
+.pin[aria-pressed="true"] .body {
+  fill: currentColor;
+}
+.hint {
+  flex: none;
+  color: var(--muted);
+  text-align: center;
+}
+.item > .open:first-child {
+  padding-left: 13px;
+}
+.item.added {
+  animation: added 1400ms ease-out;
 }
 
 /* ---------- ready-made shapes ---------- */
@@ -934,6 +1033,14 @@ button:disabled {
   animation: pop 480ms ease-out var(--when) both;
 }
 
+@keyframes added {
+  0%,
+  55% {
+    box-shadow:
+      inset 0 0 0 4px var(--ink),
+      0 0 0 3px #ffffff;
+  }
+}
 @keyframes stamp {
   0% {
     opacity: 0;

@@ -2,8 +2,10 @@
 
 /* Bingo mustrid: shows which bingo patterns are still in the game.
    No build step and no libraries. Contents:
-     1. Words      2. Shapes      3. State and saving      4. Game actions
-     5. Layout     6. Views       7. Celebration           8. Clicks, keys, windows */
+     1. Words                  2. Shapes     3. State and saving
+     4. Game actions           5. Spreading the gifts
+     6. Layout                 7. Views      8. Celebration
+     9. Clicks, keys, windows */
 
 /* ===== 1. Words ===== */
 
@@ -31,6 +33,19 @@ const WORDS = {
     howMany: "Mitu võitu",
     addPattern: "Lisa muster",
     drawOwn: "Joonista ise",
+    total: (n) => `kokku ${n}`,
+    byGifts: "Kinkide järgi",
+    pickByGifts: "Vali mustrid kinkide järgi",
+    howManyGifts: "Mitu kinki",
+    moreGift: "Üks kink juurde",
+    early: "Algus",
+    middle: "Keskpaik",
+    late: "Lõpp",
+    pin: "Kinnita",
+    pinPattern: "Kinnita muster",
+    pinHelp: "Kinnitatud mustrid jäävad segamisel alles.",
+    shuffle: "Sega",
+    usePlan: "Kasuta neid",
     done: "Valmis",
     start: "Alusta mängu",
     back: "Tagasi mängu",
@@ -107,6 +122,19 @@ const WORDS = {
     howMany: "Wins",
     addPattern: "Add a pattern",
     drawOwn: "Draw your own",
+    total: (n) => `${n} in total`,
+    byGifts: "By gifts",
+    pickByGifts: "Pick patterns by gifts",
+    howManyGifts: "How many gifts",
+    moreGift: "One more gift",
+    early: "Early",
+    middle: "Middle",
+    late: "Late",
+    pin: "Pin",
+    pinPattern: "Pin a pattern",
+    pinHelp: "Pinned patterns stay when you shuffle.",
+    shuffle: "Shuffle",
+    usePlan: "Use these",
     done: "Done",
     start: "Start game",
     back: "Back to game",
@@ -262,6 +290,7 @@ function newGame(lang) {
     from: "setup",
     draft: null,
     past: [],
+    plan: null, // the mix on the "by gifts" screen
     patterns: DEFAULTS.map((key, i) => makePattern(key, i + 1, COLOURS[i])),
     nextId: DEFAULTS.length + 1,
   };
@@ -309,10 +338,26 @@ function load() {
     );
   const draft = clean(saved.draft),
     started = saved.started === true && patterns.length > 0;
-  let screen = ["setup", "library", "play", "edit"].includes(saved.screen)
+  const plan = Array.isArray(saved.plan)
+    ? saved.plan
+        .map((p) => {
+          const known = clean(p);
+          return known && known.id && known.key
+            ? { ...known, won: 0, pinned: p.pinned === true }
+            : null;
+        })
+        .filter(Boolean)
+    : [];
+  let screen = ["setup", "library", "play", "edit", "plan", "pins"].includes(
+    saved.screen,
+  )
     ? saved.screen
     : "setup";
-  if ((screen === "play" && !started) || (screen === "edit" && !draft))
+  if (
+    (screen === "play" && !started) ||
+    (screen === "edit" && !draft) ||
+    (["plan", "pins"].includes(screen) && (started || !plan.length))
+  )
     screen = "setup";
   const past = Array.isArray(saved.past)
     ? saved.past
@@ -332,6 +377,7 @@ function load() {
     from: saved.from === "library" ? "library" : "setup",
     draft,
     past,
+    plan: plan.length ? plan : null,
     patterns,
     nextId: Math.max(0, ...patterns.map((p) => p.id)) + 1,
   };
@@ -480,6 +526,22 @@ const ACTIONS = {
   },
   toLibrary: () => update({ screen: "library" }),
   play: () => update({ screen: "play", started: true }),
+  oneMore: oneMoreGift,
+  toPlan: () => {
+    const full = { ...planPattern("full", 1, COLOURS[3]), pinned: true };
+    const gifts = clamp(GIFTS.start, giftCount(state.patterns), GIFTS.max);
+    update({ screen: "plan", plan: state.plan || shuffled(gifts, [full]) });
+  },
+  toPins: () => update({ screen: "pins" }),
+  planLess,
+  planMore,
+  shuffle: () => setPlan(shuffled(giftCount(state.plan), pinned(), state.plan)),
+  pin: (el) => togglePin(el.dataset.key),
+  usePlan: (el) => {
+    // only asks when something you drew or renamed would be lost
+    if (state.patterns.every((p) => p.key && !p.name)) usePlan();
+    else confirmFirst(el, usePlan);
+  },
   next: () => {
     stopCelebration();
     update(newGame(state.lang));
@@ -584,7 +646,344 @@ const ACTIONS = {
   },
 };
 
-/* ===== 5. Layout =====
+/* ===== 5. Spreading the gifts =====
+   Knows roughly when each pattern gets won, by playing many quick games with
+   a typical group. Shuffle and "one more gift" use it to keep wins evenly
+   spread from the first numbers to the full card. */
+
+const TYPICAL = { players: 12, games: 700 }; // more players move everything earlier together, so the mix stays right
+const GIFTS = { min: 2, max: 20, start: 7 };
+const PLAN_ANYWHERE = [
+  ...START_ANYWHERE,
+  "square",
+  "square3",
+  "tworows",
+  "zigzag",
+]; // placed freely in a shuffled mix
+const PLAN_MOST = { magic: 3, square: 3, corners: 2, row: 2, col: 2 }; // most wins Shuffle gives one pattern, otherwise 1
+
+/** For every game and player: at which draw each square of the card is called. Same games every time. */
+let practice = null;
+function practiceGames() {
+  if (practice) return practice;
+  let seed = 20261224;
+  const random = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const pick = (list, amount) => {
+    for (let i = 0; i < amount; i++) {
+      const j = i + Math.floor(random() * (list.length - i));
+      [list[i], list[j]] = [list[j], list[i]];
+    }
+    return list.slice(0, amount);
+  };
+  const numbers = (from, size) =>
+    Array.from({ length: size }, (_, i) => from + i);
+  practice = Array.from({ length: TYPICAL.games }, () => {
+    const drawnAt = pick(numbers(1, 75), 75); // drawnAt[number] = when it is called
+    const cards = Array.from({ length: TYPICAL.players }, () => {
+      const card = [];
+      for (let column = 0; column < 5; column++)
+        pick(numbers(column * 15, 15), 5).forEach((number, row) => {
+          card[row * 5 + column] = drawnAt[number];
+        });
+      return card;
+    });
+    return {
+      cards,
+      magic: pick(numbers(0, 75), TYPICAL.players).map(
+        (number) => drawnAt[number],
+      ),
+    };
+  });
+  return practice;
+}
+
+/** Every place on the card where the pattern counts. */
+function placesOf(p) {
+  if (!p.any) return [p.mask];
+  if (p.key === "diag") return [p.mask, turned(p.mask)];
+  const row = (r) => [0, 1, 2, 3, 4].map((i) => r * 5 + i);
+  if (p.key === "tworows")
+    return [0, 1, 2, 3].flatMap((a) =>
+      [1, 2, 3, 4].filter((b) => b > a).map((b) => [...row(a), ...row(b)]),
+    );
+  const steps = [-4, -3, -2, -1, 0, 1, 2, 3, 4];
+  return steps.flatMap((x) =>
+    steps.map((y) => moved(p.mask, x, y)).filter(Boolean),
+  );
+}
+
+/** Around which draw the 1st, 2nd, 3rd... win of a pattern usually comes. */
+const timings = new Map();
+function timing(p) {
+  const id = [
+    p.kind,
+    p.any,
+    p.key === "diag" || p.key === "tworows" ? p.key : "",
+    p.kind === "magic" ? "" : p.mask,
+  ].join("|");
+  if (!timings.has(id)) {
+    const places = p.kind === "magic" ? [] : placesOf(p);
+    const wins = practiceGames().map(({ cards, magic }) =>
+      (p.kind === "magic"
+        ? [...magic]
+        : cards.map((card) =>
+            Math.min(
+              ...places.map((place) => Math.max(...place.map((i) => card[i]))),
+            ),
+          )
+      ).sort((a, b) => a - b),
+    );
+    timings.set(
+      id,
+      Array.from(
+        { length: MAX_WINS },
+        (_, i) => wins.map((w) => w[i]).sort((a, b) => a - b)[wins.length >> 1],
+      ),
+    );
+  }
+  return timings.get(id);
+}
+
+const planPattern = (key, wins, colour) => ({
+  ...makePattern(key, 1, colour),
+  any: PLAN_ANYWHERE.includes(key),
+  wins,
+  pinned: false,
+});
+const giftCount = (list) => list.reduce((sum, p) => sum + p.wins, 0);
+const winTimes = (list) => list.flatMap((p) => timing(p).slice(0, p.wins));
+const inOrder = (list) => [...list].sort((a, b) => timing(a)[0] - timing(b)[0]);
+/** Perfectly even moments for a number of gifts, from the first magic number to the first full card. */
+function evenTimes(amount) {
+  const first = timing(planPattern("magic", 1))[0],
+    last = timing(planPattern("full", 1))[0];
+  return Array.from({ length: amount }, (_, i) =>
+    amount > 1 ? first + ((last - first) * i) / (amount - 1) : last,
+  );
+}
+/** How far a mix is from even, in draws. Smaller is better; a screen full of patterns costs a little. */
+function unevenness(times, kinds) {
+  const even = evenTimes(times.length),
+    sorted = [...times].sort((a, b) => a - b);
+  return (
+    Math.sqrt(
+      sorted.reduce((sum, t, i) => sum + (t - even[i]) ** 2, 0) / times.length,
+    ) +
+    Math.max(0, kinds - 9) * 0.7
+  );
+}
+
+/** A random mix that is about as even as it gets. Pinned patterns stay, the rest fills in around them. */
+function shuffled(gifts, pins, current = []) {
+  const open = evenTimes(gifts);
+  winTimes(pins).forEach((t) => {
+    if (open.length)
+      open.splice(
+        open.reduce(
+          (best, x, i) =>
+            Math.abs(x - t) < Math.abs(open[best] - t) ? i : best,
+          0,
+        ),
+        1,
+      );
+  });
+  open.length = Math.min(open.length, Math.max(0, gifts - giftCount(pins)));
+  const free = LIBRARY.filter((key) => !pins.some((p) => p.key === key)).map(
+    (key) => ({
+      key,
+      times: timing(planPattern(key, 1)),
+      most: PLAN_MOST[key] || 1,
+    }),
+  );
+  while (
+    free.length &&
+    free.some((f) => f.most < MAX_WINS) &&
+    free.reduce((sum, f) => sum + f.most, 0) < open.length
+  )
+    free.forEach((f) => (f.most = Math.min(MAX_WINS, f.most + 1))); // almost everything is pinned: allow more wins each
+  open.length = Math.min(
+    open.length,
+    free.reduce((sum, f) => sum + f.most, 0),
+  );
+  const signature = (wins) => free.map(({ key }) => wins[key] || 0).join();
+  const mixes = new Map();
+  for (let round = 0; round < 500; round++) {
+    const wins = {},
+      times = winTimes(pins);
+    for (const t of open) {
+      const chances = free.map(({ key, times: at, most }) => {
+        const used = wins[key] || 0,
+          off = at[used] - t;
+        return used < most
+          ? Math.exp((-off * off) / 18) + 1e-9 / (1 + Math.abs(off))
+          : 0;
+      });
+      let left = Math.random() * chances.reduce((a, b) => a + b, 0),
+        i = 0;
+      while (i < free.length - 1 && (left -= chances[i]) > 0) i++;
+      while (!chances[i]) i--;
+      const { key, times: at } = free[i];
+      times.push(at[wins[key] || 0]);
+      wins[key] = (wins[key] || 0) + 1;
+    }
+    const id = signature(wins);
+    if (!mixes.has(id))
+      mixes.set(id, {
+        id,
+        wins,
+        score: unevenness(times, pins.length + Object.keys(wins).length),
+      });
+  }
+  const best = Math.min(...[...mixes.values()].map((m) => m.score));
+  const now = signature(
+    Object.fromEntries(current.map((p) => [p.key, p.wins])),
+  );
+  const good = [...mixes.values()].filter((m) => m.score <= best + 1),
+    other = good.filter((m) => m.id !== now),
+    from = other.length ? other : good;
+  const { wins } = from[Math.floor(Math.random() * from.length)];
+  const colours = COLOURS.filter((c) => !pins.some((p) => p.colour === c));
+  return inOrder([
+    ...pins,
+    ...Object.keys(wins).map((key) => planPattern(key, wins[key], "")),
+  ]).map((p) =>
+    p.colour
+      ? p
+      : {
+          ...p,
+          colour:
+            colours.shift() || COLOURS[LIBRARY.indexOf(p.key) % COLOURS.length],
+        },
+  );
+}
+
+/** Adds one win where the game has the most room. Returns the new list and the pattern that changed. */
+function withOneMore(list, { may = () => true, fresh = true, after = 0 } = {}) {
+  const times = winTimes(list),
+    choices = [];
+  list.forEach((p, i) => {
+    const t = timing(p)[p.wins];
+    if (p.wins < MAX_WINS && may(p) && t > after)
+      choices.push({ i, score: unevenness([...times, t], list.length) });
+  });
+  if (fresh)
+    LIBRARY.filter((key) => !list.some((p) => p.key === key)).forEach(
+      (key) =>
+        choices.push({
+          key,
+          score:
+            0.6 +
+            unevenness(
+              [...times, timing(planPattern(key, 1))[0]],
+              list.length + 1,
+            ),
+        }), // a pattern you already have wins a close call
+    );
+  return choices.sort((a, b) => a.score - b.score)[0] || null;
+}
+
+/** "One more gift" on the patterns screen. During a game it only looks at what can still come. */
+function oneMoreGift() {
+  const list = state.patterns,
+    reached = Math.max(
+      0,
+      ...list.filter((p) => p.won).map((p) => timing(p)[p.won - 1]),
+    );
+  let choice = state.started
+    ? withOneMore(list, { may: isOpen, fresh: false, after: reached })
+    : withOneMore(list);
+  if (!choice && state.started) {
+    // late in the game: the pattern that comes last gets one more, even if it is already gone
+    const room = list
+      .map((p, i) => ({ i, t: p.wins < MAX_WINS ? timing(p)[p.wins] : 0 }))
+      .filter((x) => x.t);
+    choice = room.sort((a, b) => b.t - a.t)[0];
+  }
+  if (!choice) return;
+  if (choice.key) {
+    const p = { ...planPattern(choice.key, 1, freeColour()), id: state.nextId };
+    delete p.pinned;
+    update(
+      { nextId: state.nextId + 1, patterns: [...list, p] },
+      { added: p.id },
+    );
+  } else
+    update(
+      {
+        patterns: list.map((p, i) =>
+          i === choice.i ? { ...p, wins: p.wins + 1 } : p,
+        ),
+      },
+      { added: list[choice.i].id },
+    );
+}
+
+const pinned = () => state.plan.filter((p) => p.pinned);
+const setPlan = (plan) => update({ plan });
+function planLess() {
+  const list = state.plan,
+    choices = [];
+  if (giftCount(list) <= GIFTS.min) return;
+  const without = (i) =>
+    list
+      .map((p, k) => (k === i ? { ...p, wins: p.wins - 1 } : p))
+      .filter((p) => p.wins);
+  list.forEach((p, i) => {
+    if (!p.pinned)
+      choices.push({
+        i,
+        score: unevenness(winTimes(without(i)), without(i).length),
+      });
+  });
+  if (choices.length)
+    setPlan(without(choices.sort((a, b) => a.score - b.score)[0].i));
+}
+function planMore() {
+  const list = state.plan,
+    choice =
+      giftCount(list) < GIFTS.max &&
+      withOneMore(list, { may: (p) => !p.pinned });
+  if (!choice) return;
+  const colour =
+    COLOURS.find((c) => !list.some((p) => p.colour === c)) ||
+    COLOURS[list.length % COLOURS.length];
+  setPlan(
+    choice.key
+      ? inOrder([...list, planPattern(choice.key, 1, colour)])
+      : list.map((p, i) => (i === choice.i ? { ...p, wins: p.wins + 1 } : p)),
+  );
+}
+/** Pins or releases a pattern from the shape list. A newly pinned one takes its place, and the rest is shuffled around it. */
+function togglePin(key) {
+  const list = state.plan;
+  if (list.some((p) => p.key === key)) {
+    setPlan(list.map((p) => (p.key === key ? { ...p, pinned: !p.pinned } : p)));
+    return;
+  }
+  const colour =
+    COLOURS.find((c) => !pinned().some((p) => p.colour === c)) || COLOURS[0];
+  const pins = [
+    ...pinned(),
+    { ...planPattern(key, START_WINS[key] || 1, colour), pinned: true },
+  ];
+  setPlan(shuffled(Math.max(giftCount(list), giftCount(pins)), pins));
+}
+function usePlan() {
+  let nextId = state.nextId;
+  const patterns = inOrder(state.plan).map(({ pinned: _, ...p }) => ({
+    ...p,
+    id: nextId++,
+    won: 0,
+  }));
+  update({ screen: "setup", patterns, nextId, past: [] });
+}
+
+/* ===== 6. Layout =====
    Works out sizes from the window: tries every number of columns, with the win
    circles beside or under the boards, and keeps the version with the biggest,
    most readable boards. Every board on the screen gets the same size, tickets
@@ -763,7 +1162,7 @@ function layout(list, W, H, below, headline, subline) {
   return best;
 }
 
-/* ===== 6. Views ===== */
+/* ===== 7. Views ===== */
 
 const esc = (text) =>
   String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -786,6 +1185,24 @@ const ICON = {
   cross: icon(18, 18, 2.4, '<path d="M3 3l12 12M15 3 3 15"/>'),
   pencil: icon(17, 44, 4.5, '<path d="M6 38l3-10L30 7l7 7-21 21z"/>'),
   grip: '<svg width="14" height="22" viewBox="0 0 14 22" fill="currentColor" aria-hidden="true"><circle cx="3" cy="3" r="2"/><circle cx="11" cy="3" r="2"/><circle cx="3" cy="11" r="2"/><circle cx="11" cy="11" r="2"/><circle cx="3" cy="19" r="2"/><circle cx="11" cy="19" r="2"/></svg>',
+  gift: icon(
+    22,
+    24,
+    2,
+    '<rect x="3" y="8" width="18" height="4"/><path d="M5 12v9h14v-9M12 8v13"/><path d="M12 8c-5 0-6-5-3-5 2 0 3 5 3 5zM12 8c5 0 6-5 3-5-2 0-3 5-3 5z"/>',
+  ),
+  shuffle: icon(
+    22,
+    24,
+    2,
+    '<path d="M3 7h3c5 0 7 10 12 10h3"/><path d="M3 17h3c2 0 3.4-1.6 4.6-3.5M13.4 10.5C14.6 8.6 16 7 18 7h3"/><path d="M18 4l3 3-3 3M18 14l3 3-3 3"/>',
+  ),
+  pin: icon(
+    22,
+    24,
+    2,
+    '<path class="body" d="M9 3h6l-1 7 4 4v1H6v-1l4-4z"/><path d="M12 15v6"/>',
+  ),
   draw: icon(
     44,
     44,
@@ -929,41 +1346,80 @@ function floatView(W, H, effect) {
       .join("")}</div></div>`;
 }
 
-function setupView() {
+function setupView(effect) {
   const L = words();
   return `<div class="page"><div class="scroll on-colour">
-    <div class="title"><h1>${L.setup}</h1>${state.patterns.length ? `<span class="wins">${L.howMany}</span>` : ""}</div>
+    <div class="title"><h1>${L.setup}</h1>${state.patterns.length ? `<span class="wins">${L.howMany}<small>${L.total(giftCount(state.patterns))}</small></span>` : ""}</div>
     ${state.patterns
       .map((p, i) => {
         const name = esc(nameOf(p)),
           step = (act, sign, label) =>
             `<button class="step" data-act="${act}" data-id="${p.id}" data-focus="${act}${p.id}" aria-label="${label}: ${name}">${sign}</button>`;
-        return `<div class="item" style="--colour:${p.colour}">
+        return `<div class="item${effect && effect.added === p.id ? " added" : ""}" style="--colour:${p.colour}">
       <button class="grip" data-focus="grip${p.id}" aria-label="${L.move}: ${name}, ${i + 1}/${state.patterns.length}" title="${L.move}">${ICON.grip}</button>
       <button class="open" data-act="edit" data-id="${p.id}" aria-label="${L.edit}: ${name}">${mini(p, 7)}<span class="label">${name} ${ICON.pencil}${p.any ? `<span class="note">${L.anywhere}</span>` : ""}</span></button>
       ${step("less", "−", L.fewer)}<span class="count">${p.wins}</span>${step("more", "+", L.moreWins)}
       <button class="cross" data-act="remove" data-id="${p.id}" aria-label="${L.remove}: ${name}">${ICON.cross}</button></div>`;
       })
       .join("")}
-    <button class="dashed" data-act="toLibrary">${L.addPattern}</button>
+    <div class="pair"><button class="dashed" data-act="toLibrary">${L.addPattern}</button><button class="dashed" data-act="oneMore" data-focus="oneMore">${L.moreGift}</button></div>
+    ${state.started ? "" : `<button class="dashed wide-button" data-act="toPlan" data-focus="toPlan">${ICON.gift}${L.pickByGifts}</button>`}
     ${isDefaultList() ? "" : `<button class="link reset" data-act="reset">${L.reset}</button>`}
   </div><div class="foot">${state.started ? `<button class="second" data-act="askNew">${L.newGame}</button>` : ""}<button class="big" data-act="play" ${state.patterns.length ? "" : "disabled"}>${state.started ? L.back : L.start}</button></div></div>`;
 }
 
-function libraryView() {
-  const L = words();
-  return `<div class="page roomy"><div class="title" style="padding:16px 16px 10px;margin:0"><h1>${L.addPattern}</h1><span aria-live="polite">${L.count(state.patterns.length)}</span></div>
+function libraryView(pins) {
+  const L = words(),
+    chosen = pins ? pinned() : state.patterns;
+  return `<div class="page roomy"><div class="title" style="padding:16px 16px 10px;margin:0"><h1>${pins ? L.pinPattern : L.addPattern}</h1><span aria-live="polite">${L.count(chosen.length)}</span></div>
     <div class="scroll library">${LIBRARY.map((key) => {
-      const used = state.patterns.find((p) => p.key === key),
+      const used = chosen.find((p) => p.key === key),
         shape = {
           kind: key === "magic" ? "magic" : "shape",
           mask: SHAPES[key],
         };
-      return `<button class="shape" data-act="shape" data-key="${key}" data-focus="shape${key}" aria-pressed="${!!used}"${used ? ` style="--colour:${used.colour}"` : ""}>${mini(shape, 8, !used)}<span class="label">${L.names[key]}</span>${used ? `<span class="tick">${ICON.tick}</span>` : ""}</button>`;
+      return `<button class="shape" data-act="${pins ? "pin" : "shape"}" data-key="${key}" data-focus="shape${key}" aria-pressed="${!!used}"${used ? ` style="--colour:${used.colour}"` : ""}>${mini(shape, 8, !used)}<span class="label">${L.names[key]}</span>${used ? `<span class="tick">${ICON.tick}</span>` : ""}</button>`;
     }).join(
       "",
-    )}<button class="shape own" data-act="drawOwn">${ICON.draw}<span class="label">${L.drawOwn}</span></button></div>
-    <div class="foot"><button class="big" data-act="toSetup">${L.done}</button></div></div>`;
+    )}${pins ? "" : `<button class="shape own" data-act="drawOwn">${ICON.draw}<span class="label">${L.drawOwn}</span></button>`}</div>
+    <div class="foot"><button class="big" data-act="${pins ? "toPlan" : "toSetup"}">${L.done}</button></div></div>`;
+}
+
+/** Choosing patterns by the number of gifts. The dots show roughly when each one goes. */
+function planView(W) {
+  const L = words(),
+    list = state.plan,
+    gifts = giftCount(list),
+    room = Math.min(W, 760) - 32 - 26;
+  const dots = list
+    .flatMap((p) =>
+      timing(p)
+        .slice(0, p.wins)
+        .map((t) => ({ p, t, x: (t / 75) * room })),
+    )
+    .sort((a, b) => a.t - b.t);
+  // dots may overlap, but at least 7px of each one stays visible
+  for (let i = 1; i < dots.length; i++)
+    dots[i].x = Math.max(dots[i].x, dots[i - 1].x + 7);
+  for (let i = dots.length - 1, end = room; i >= 0; i--, end -= 7)
+    dots[i].x = Math.min(dots[i].x, end);
+  const free = list.some((p) => !p.pinned);
+  return `<div class="page"><div class="scroll on-colour">
+    <div class="title"><h1>${L.byGifts}</h1><button class="link" data-act="toSetup">${L.cancel}</button></div>
+    <div class="line"><span>${L.howManyGifts}</span><span><button class="step" data-act="planLess" data-focus="pl" aria-label="−" ${gifts > GIFTS.min && free ? "" : "disabled"}>−</button><span class="count" aria-live="polite">${gifts}</span><button class="step" data-act="planMore" data-focus="pm" aria-label="+" ${gifts < GIFTS.max ? "" : "disabled"}>+</button></span></div>
+    <div class="when" role="img" aria-label="${dots.map(({ p, t }) => `${esc(nameOf(p))}: ${t < 25 ? L.early : t < 50 ? L.middle : L.late}`).join(", ")}">
+      <div class="dots">${dots.map(({ p, x }) => `<i style="left:${x.toFixed(0)}px;background:${p.colour}"></i>`).join("")}</div>
+      <div class="parts" aria-hidden="true"><span>${L.early}</span><span>${L.middle}</span><span>${L.late}</span></div></div>
+    ${list
+      .map((p) => {
+        const name = esc(nameOf(p));
+        return `<div class="item" style="--colour:${p.colour}"><span class="open">${mini(p, 7)}<span class="label">${name}${p.any ? `<span class="note">${L.anywhere}</span>` : ""}</span></span>
+      ${p.wins > 1 ? `<span class="times">× ${p.wins}</span>` : ""}<button class="pin" data-act="pin" data-key="${p.key}" data-focus="pin${p.key}" aria-pressed="${p.pinned}" aria-label="${L.pin}: ${name}" title="${L.pin}">${ICON.pin}</button></div>`;
+      })
+      .join("")}
+    <button class="dashed" data-act="toPins">${L.pinPattern}</button>
+    <p class="hint">${L.pinHelp}</p>
+  </div><div class="foot"><button class="second" data-act="shuffle" data-focus="shuffle" ${free ? "" : "disabled"}>${ICON.shuffle}${L.shuffle}</button><button class="big" data-act="usePlan">${L.usePlan}</button></div></div>`;
 }
 
 function editorView() {
@@ -1014,19 +1470,25 @@ function render(root, effect) {
         ? playView(W, H, effect)
         : screen === "library"
           ? libraryView()
-          : screen === "edit"
-            ? editorView()
-            : setupView();
+          : screen === "pins"
+            ? libraryView(true)
+            : screen === "plan"
+              ? planView(W)
+              : screen === "edit"
+                ? editorView()
+                : setupView(effect);
   root.dataset.screen = screen;
   if (scrolled) view.querySelector(".scroll").scrollTop = scrolled;
   if (focused) {
     const el = view.querySelector(`[data-focus="${focused}"]`);
     if (el && !el.disabled) el.focus({ preventScroll: true });
   }
+  const added = view.querySelector(".added");
+  if (added) added.scrollIntoView({ block: "nearest" });
 }
 const renderAll = (effect) => roots.forEach((root) => render(root, effect));
 
-/* ===== 7. Celebration ===== */
+/* ===== 8. Celebration ===== */
 
 const PARTY_TIME = 3600;
 const calm = () =>
@@ -1128,7 +1590,7 @@ const skipCelebration = () =>
     if (party) party.click();
   });
 
-/* ===== 8. Clicks, keys, windows ===== */
+/* ===== 9. Clicks, keys, windows ===== */
 
 const canFloat = "documentPictureInPicture" in window;
 let floating = null; // the root inside the floating window, when it is open
@@ -1327,8 +1789,12 @@ function onKey(event) {
       ACTIONS.cancel();
       return;
     } // same as the Cancel button
-    if (state.screen === "library") {
+    if (state.screen === "library" || state.screen === "plan") {
       ACTIONS.toSetup();
+      return;
+    } // same as the Done and Cancel buttons
+    if (state.screen === "pins") {
+      ACTIONS.toPlan();
       return;
     } // same as the Done button
     if (state.screen === "setup" && state.started && state.patterns.length) {
